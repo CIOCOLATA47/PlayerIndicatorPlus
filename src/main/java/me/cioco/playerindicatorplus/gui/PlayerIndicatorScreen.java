@@ -31,8 +31,8 @@ public class PlayerIndicatorScreen extends Screen {
     private Button doneButton;
     private Button globalToggleButton;
 
-    private final int[] sectionY    = new int[6];
-    private final int[] sectionRows = new int[6];
+    private final int[] sectionY    = new int[9];
+    private final int[] sectionRows = new int[9];
 
     public PlayerIndicatorScreen(Screen parent) {
         super(Component.literal("PlayerIndicatorPlus Configuration"));
@@ -66,7 +66,7 @@ public class PlayerIndicatorScreen extends Screen {
 
         sectionY[1] = y; sectionRows[1] = 3;
         addToggleButton(leftCol,  y, "Show Hearts", "Display hearts using Minecraft textures.", PlayerIndicatorConfig.showHearts, v -> PlayerIndicatorConfig.showHearts = v);
-        addSlider(rightCol, y, 170, "Heart Size", PlayerIndicatorConfig.heartSize, 0.01f, 0.08f, v -> PlayerIndicatorConfig.heartSize = v);
+        addSlider(rightCol, y, 170, "Heart Size", PlayerIndicatorConfig.heartSize, 0.01f, 0.20f, v -> PlayerIndicatorConfig.heartSize = v);
         y += SPACING_Y;
         addSlider(leftCol,  y, 170, "Height", PlayerIndicatorConfig.heartHeightOffset, 0.5f, 2.5f, v -> PlayerIndicatorConfig.heartHeightOffset = v);
         addSlider(rightCol, y, 170, "Per Row", (float) PlayerIndicatorConfig.heartsPerRow, 5f, 20f, v -> PlayerIndicatorConfig.heartsPerRow = (int) Math.round(v));
@@ -76,7 +76,7 @@ public class PlayerIndicatorScreen extends Screen {
 
         sectionY[2] = y; sectionRows[2] = 4;
         addToggleButton(leftCol,  y, "Show Armor Bars", "Display armor bars using Minecraft textures.", PlayerIndicatorConfig.showArmorBars, v -> PlayerIndicatorConfig.showArmorBars = v);
-        addSlider(rightCol, y, 170, "Bar Size", PlayerIndicatorConfig.armorBarSize, 0.01f, 0.08f, v -> PlayerIndicatorConfig.armorBarSize = v);
+        addSlider(rightCol, y, 170, "Bar Size", PlayerIndicatorConfig.armorBarSize, 0.01f, 0.20f, v -> PlayerIndicatorConfig.armorBarSize = v);
         y += SPACING_Y;
         addSlider(leftCol,  y, 170, "Height Offset", PlayerIndicatorConfig.armorBarHeightOffset, 0.2f, 1.5f, v -> PlayerIndicatorConfig.armorBarHeightOffset = v);
         addToggleButton(rightCol, y, "Show Durability", "Show armor durability percentage.", PlayerIndicatorConfig.showArmorDurability, v -> PlayerIndicatorConfig.showArmorDurability = v);
@@ -95,15 +95,33 @@ public class PlayerIndicatorScreen extends Screen {
         addSlider(rightCol, y, 170, "Saturation", PlayerIndicatorConfig.armorTextSaturation, 0f, 1f,   v -> PlayerIndicatorConfig.armorTextSaturation = v);
         y += SPACING_Y + SECTION_GAP;
 
-        sectionY[4] = y; sectionRows[4] = 2;
-        addToggleButton(leftCol,  y, "Main Hand", "Show held item.",    PlayerIndicatorConfig.showMainHand, v -> PlayerIndicatorConfig.showMainHand = v);
-        addToggleButton(rightCol, y, "Off Hand",  "Show offhand item.", PlayerIndicatorConfig.showOffHand,  v -> PlayerIndicatorConfig.showOffHand = v);
+        sectionY[4] = y; sectionRows[4] = 4;
+        addToggleButton(leftCol,  y, "Show Armor Icons", "Render armor item icons above head.", PlayerIndicatorConfig.showArmorIcons, v -> PlayerIndicatorConfig.showArmorIcons = v);
+        addSlider(rightCol, y, 170, "Icon Size", PlayerIndicatorConfig.armorIconSize, 0.02f, 0.50f, v -> PlayerIndicatorConfig.armorIconSize = v);
         y += SPACING_Y;
-        addSlider(leftCol,  y, 170, "Height",    PlayerIndicatorConfig.equipmentHeightAboveHead, 0.2f, 2.0f,  v -> PlayerIndicatorConfig.equipmentHeightAboveHead = v);
-        addSlider(rightCol, y, 170, "Text Size", PlayerIndicatorConfig.equipmentTextSize,        0.01f, 0.05f, v -> PlayerIndicatorConfig.equipmentTextSize = v);
+        addSlider(leftCol,  y, 170, "Height Offset", PlayerIndicatorConfig.armorIconHeightOffset, 0.2f, 2.0f, v -> PlayerIndicatorConfig.armorIconHeightOffset = v);
+        addSlider(rightCol, y, 170, "Icon Spacing", PlayerIndicatorConfig.armorIconSpacing, 0.05f, 0.80f, v -> PlayerIndicatorConfig.armorIconSpacing = v);
+        y += SPACING_Y;
+        addToggleButton(leftCol, y, "Icon Durability", "Draw durability bar under item icons.", PlayerIndicatorConfig.showIconDurability, v -> PlayerIndicatorConfig.showIconDurability = v);
         y += SPACING_Y + SECTION_GAP;
 
-        sectionY[5] = y; sectionRows[5] = 4;
+        sectionY[5] = y; sectionRows[5] = 3;
+        addToggleButton(leftCol,  y, "Show Main Hand", "Show held item name in text line.",  PlayerIndicatorConfig.showMainHand, v -> PlayerIndicatorConfig.showMainHand = v);
+        addToggleButton(rightCol, y, "Show Off Hand",  "Show offhand item name in text line.", PlayerIndicatorConfig.showOffHand,  v -> PlayerIndicatorConfig.showOffHand = v);
+        y += SPACING_Y;
+        addSlider(leftCol,  y, 170, "Text Height", PlayerIndicatorConfig.equipmentHeightAboveHead, 0.2f, 2.0f,  v -> PlayerIndicatorConfig.equipmentHeightAboveHead = v);
+        addSlider(rightCol, y, 170, "Text Size",   PlayerIndicatorConfig.equipmentTextSize,        0.01f, 0.05f, v -> PlayerIndicatorConfig.equipmentTextSize = v);
+        y += SPACING_Y + SECTION_GAP;
+
+        sectionY[6] = y; sectionRows[6] = 4;
+        addToggleButton(leftCol,  y, "Show Held Icons", "Render held item icons above head.", PlayerIndicatorConfig.showHeldItemIcons, v -> PlayerIndicatorConfig.showHeldItemIcons = v);
+        addSlider(rightCol, y, 170, "Icon Size", PlayerIndicatorConfig.heldItemIconSize, 0.02f, 0.50f, v -> PlayerIndicatorConfig.heldItemIconSize = v);
+        y += SPACING_Y;
+        addSlider(leftCol,  y, 170, "Icon Height",  PlayerIndicatorConfig.heldItemIconHeightOffset, 0.2f, 2.0f,  v -> PlayerIndicatorConfig.heldItemIconHeightOffset = v);
+        addSlider(rightCol, y, 170, "Icon Spacing", PlayerIndicatorConfig.heldItemIconSpacing,      0.05f, 0.80f, v -> PlayerIndicatorConfig.heldItemIconSpacing = v);
+        y += SPACING_Y + SECTION_GAP;
+
+        sectionY[7] = y; sectionRows[7] = 4;
         addToggleButton(leftCol,  y, "Show Ping",     "Latency display.",     PlayerIndicatorConfig.showPing,     v -> PlayerIndicatorConfig.showPing = v);
         addToggleButton(rightCol, y, "Show Distance", "Distance in blocks.",  PlayerIndicatorConfig.showDistance, v -> PlayerIndicatorConfig.showDistance = v);
         y += SPACING_Y;
@@ -114,6 +132,10 @@ public class PlayerIndicatorScreen extends Screen {
         addSlider(rightCol, y, 170, "Saturation", PlayerIndicatorConfig.infoTextSaturation,  0f,   1f,    v -> PlayerIndicatorConfig.infoTextSaturation = v);
         y += SPACING_Y;
         addSlider(rightCol, y, 170, "Brightness", PlayerIndicatorConfig.infoTextBrightness,  0f,   1f,    v -> PlayerIndicatorConfig.infoTextBrightness = v);
+        y += SPACING_Y + SECTION_GAP;
+
+        sectionY[8] = y; sectionRows[8] = 1;
+        addToggleButton(leftCol, y, "Through Walls", "Render indicators through walls.", PlayerIndicatorConfig.renderThroughWalls, v -> PlayerIndicatorConfig.renderThroughWalls = v);
         y += SPACING_Y + SECTION_GAP;
 
         contentHeight = y + 40;
@@ -153,7 +175,17 @@ public class PlayerIndicatorScreen extends Screen {
 
         ctx.enableScissor(0, 40, width, height - 70);
 
-        String[] titles = {"Health", "Hearts", "Armor Bars", "Armor Info", "Equipment", "Connection & Info"};
+        String[] titles = {
+                "Health",
+                "Hearts",
+                "Armor Bars",
+                "Armor Info",
+                "Armor Icons",
+                "Held Item Text",
+                "Held Item Icons",
+                "Connection & Info",
+                "Rendering"
+        };
         for (int i = 0; i < sectionY.length; i++) {
             renderSectionGroup(ctx, panelX, sectionY[i] - scrollOffset, panelW, sectionRows[i], titles[i]);
         }

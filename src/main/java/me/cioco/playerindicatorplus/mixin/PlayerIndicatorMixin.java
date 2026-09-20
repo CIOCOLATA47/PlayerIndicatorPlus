@@ -1,6 +1,7 @@
 package me.cioco.playerindicatorplus.mixin;
 
 import me.cioco.playerindicatorplus.config.PlayerIndicatorConfig;
+import me.cioco.playerindicatorplus.render.PlayerIndicatorPipelines;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -8,19 +9,27 @@ import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.item.ItemModelResolver;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.sprite.AtlasManager;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.client.resources.model.sprite.SpriteId;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
+import net.minecraft.util.RandomSource;
+
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -53,6 +62,10 @@ public abstract class PlayerIndicatorMixin<T extends Entity, S extends EntityRen
 
     @Unique
     private static long lastTick = -1L;
+
+    @Unique
+    private static final Identifier GUI_ATLAS_TEXTURE =
+            Identifier.withDefaultNamespace("textures/atlas/gui.png");
 
     @Unique
     private static void ensureTickReset() {
@@ -105,7 +118,7 @@ public abstract class PlayerIndicatorMixin<T extends Entity, S extends EntityRen
             return;
         }
 
-        int packedLight = state.lightCoords;
+        int packedLight = PlayerIndicatorConfig.renderThroughWalls ? 0x00F000F0 : state.lightCoords;
 
         if (PlayerIndicatorConfig.showPing || PlayerIndicatorConfig.showDistance) {
             renderInfoLine(player, poseStack, submitNodeCollector, packedLight);
@@ -129,6 +142,14 @@ public abstract class PlayerIndicatorMixin<T extends Entity, S extends EntityRen
 
         if (PlayerIndicatorConfig.showArmorBars) {
             renderArmorBarAbovePlayer(player, poseStack, submitNodeCollector, packedLight);
+        }
+
+        if (PlayerIndicatorConfig.showArmorIcons) {
+            renderArmorIconsAbovePlayer(player, poseStack, submitNodeCollector, packedLight);
+        }
+
+        if (PlayerIndicatorConfig.showHeldItemIcons) {
+            renderHeldItemIconsAbovePlayer(player, poseStack, submitNodeCollector, packedLight);
         }
     }
 
@@ -447,6 +468,14 @@ public abstract class PlayerIndicatorMixin<T extends Entity, S extends EntityRen
         float maxHealth = player.getMaxHealth();
         float absorption = player.getAbsorptionAmount();
 
+        if (PlayerIndicatorConfig.useTabListHealth && !player.isCreative()) {
+            float tabHealth = getTabListHealth(player);
+            if (tabHealth >= 0.0F) {
+                health = tabHealth;
+                maxHealth = Math.max(maxHealth, tabHealth);
+            }
+        }
+
         int healthPoints = (int) Math.ceil(health);
         int maxHealthPoints = (int) Math.ceil(maxHealth);
         int absorptionPoints = (int) Math.ceil(absorption);
@@ -541,7 +570,6 @@ public abstract class PlayerIndicatorMixin<T extends Entity, S extends EntityRen
         poseStack.translate(0.0F, player.getBbHeight() + PlayerIndicatorConfig.armorBarHeightOffset, 0.0F);
 
         var camera = Minecraft.getInstance().gameRenderer.mainCamera();
-
         poseStack.rotate(camera.rotation());
 
         float scale = Math.max(0.005F, PlayerIndicatorConfig.armorBarSize);
@@ -579,6 +607,354 @@ public abstract class PlayerIndicatorMixin<T extends Entity, S extends EntityRen
     }
 
     @Unique
+    private void renderArmorIconsAbovePlayer(
+            Player player,
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            int packedLight
+    ) {
+        if (!hasAnyEquippedArmor(player)) {
+            return;
+        }
+
+        EquipmentSlot[] slots = {
+                EquipmentSlot.HEAD,
+                EquipmentSlot.CHEST,
+                EquipmentSlot.LEGS,
+                EquipmentSlot.FEET
+        };
+
+        poseStack.pushPose();
+        poseStack.translate(0.0F, player.getBbHeight() + PlayerIndicatorConfig.armorIconHeightOffset, 0.0F);
+
+        var camera = Minecraft.getInstance().gameRenderer.mainCamera();
+        poseStack.rotateDegrees(Axis.YP, -camera.yRot());
+        poseStack.rotateDegrees(Axis.XP, camera.xRot());
+
+        float iconSize = Math.max(0.005F, PlayerIndicatorConfig.armorIconSize);
+        float spacing = Math.max(iconSize + 0.001F, PlayerIndicatorConfig.armorIconSpacing);
+
+        int equipped = 0;
+        for (EquipmentSlot slot : slots) {
+            if (!player.getItemBySlot(slot).isEmpty()) {
+                equipped++;
+            }
+        }
+
+        if (equipped <= 0) {
+            poseStack.popPose();
+            return;
+        }
+
+        float totalWidth = (equipped - 1) * spacing;
+        float startX = -totalWidth / 2.0F;
+
+        int index = 0;
+        for (EquipmentSlot slot : slots) {
+            ItemStack stack = player.getItemBySlot(slot);
+            if (stack.isEmpty()) {
+                continue;
+            }
+
+            float px = startX + index * spacing;
+
+            renderItemIcon(
+                    stack,
+                    player,
+                    poseStack,
+                    collector,
+                    px,
+                    0.0F,
+                    iconSize,
+                    packedLight
+            );
+
+            index++;
+        }
+
+        poseStack.popPose();
+    }
+
+    @Unique
+    private void renderHeldItemIconsAbovePlayer(
+            Player player,
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            int packedLight
+    ) {
+        ItemStack main = player.getMainHandItem();
+        ItemStack off = player.getOffhandItem();
+
+        boolean hasMain = !main.isEmpty();
+        boolean hasOff = !off.isEmpty();
+
+        if (!hasMain && !hasOff) {
+            return;
+        }
+
+        int count = (hasMain ? 1 : 0) + (hasOff ? 1 : 0);
+
+        poseStack.pushPose();
+        poseStack.translate(0.0F, player.getBbHeight() + PlayerIndicatorConfig.heldItemIconHeightOffset, 0.0F);
+
+        var camera = Minecraft.getInstance().gameRenderer.mainCamera();
+        poseStack.rotateDegrees(Axis.YP, -camera.yRot());
+        poseStack.rotateDegrees(Axis.XP, camera.xRot());
+
+        float iconSize = Math.max(0.005F, PlayerIndicatorConfig.heldItemIconSize);
+        float spacing = Math.max(iconSize + 0.001F, PlayerIndicatorConfig.heldItemIconSpacing);
+
+        float totalWidth = (count - 1) * spacing;
+        float startX = -totalWidth / 2.0F;
+
+        int index = 0;
+        if (hasMain) {
+            renderItemIcon(
+                    main,
+                    player,
+                    poseStack,
+                    collector,
+                    startX + index * spacing,
+                    0.0F,
+                    iconSize,
+                    packedLight
+            );
+            index++;
+        }
+
+        if (hasOff) {
+            renderItemIcon(
+                    off,
+                    player,
+                    poseStack,
+                    collector,
+                    startX + index * spacing,
+                    0.0F,
+                    iconSize,
+                    packedLight
+            );
+        }
+
+        poseStack.popPose();
+    }
+
+    @Unique
+    private void renderItemIcon(
+            ItemStack stack,
+            Player player,
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            float x,
+            float y,
+            float size,
+            int packedLight
+    ) {
+        if (stack.isEmpty()) {
+            return;
+        }
+
+        if (PlayerIndicatorConfig.renderThroughWalls) {
+            renderItemIconThroughWalls(stack, player, poseStack, collector, x, y, size, packedLight);
+        } else {
+            renderItemIconNormal(stack, player, poseStack, collector, x, y, size, packedLight);
+        }
+
+        if (PlayerIndicatorConfig.showIconDurability && stack.isDamageableItem()) {
+            renderVanillaDurabilityBar(stack, poseStack, collector, x, y, size, packedLight);
+        }
+    }
+
+    @Unique
+    private void renderItemIconNormal(
+            ItemStack stack,
+            Player player,
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            float x,
+            float y,
+            float size,
+            int packedLight
+    ) {
+        Minecraft mc = Minecraft.getInstance();
+        ItemModelResolver resolver = mc.getItemModelResolver();
+
+        ItemStackRenderState renderState = new ItemStackRenderState();
+        resolver.updateForLiving(
+                renderState,
+                stack,
+                ItemDisplayContext.GROUND,
+                player
+        );
+
+        poseStack.pushPose();
+        poseStack.translate(x, y, 0.0F);
+        poseStack.scale(size, size, size);
+        renderState.submit(
+                poseStack,
+                collector,
+                packedLight,
+                OverlayTexture.NO_OVERLAY,
+                0
+        );
+        poseStack.popPose();
+    }
+
+
+    @Unique
+    private void renderItemIconThroughWalls(
+            ItemStack stack,
+            Player player,
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            float x,
+            float y,
+            float size,
+            int packedLight
+    ) {
+        Minecraft mc = Minecraft.getInstance();
+        ItemModelResolver resolver = mc.getItemModelResolver();
+
+        ItemStackRenderState renderState = new ItemStackRenderState();
+        resolver.updateForLiving(
+                renderState,
+                stack,
+                ItemDisplayContext.GROUND,
+                player
+        );
+
+        Material.Baked material = renderState.pickParticleMaterial(RandomSource.create(0L));
+        if (material == null) {
+            renderItemIconNormal(stack, player, poseStack, collector, x, y, size, packedLight);
+            return;
+        }
+
+        TextureAtlasSprite sprite = material.sprite();
+        if (sprite == null) {
+            renderItemIconNormal(stack, player, poseStack, collector, x, y, size, packedLight);
+            return;
+        }
+
+        RenderType renderType = PlayerIndicatorPipelines.cutoutSeeThrough(sprite.atlasLocation());
+
+        float halfWidth = size * 0.5F;
+        float x0 = x - halfWidth;
+        float x1 = x + halfWidth;
+        float y0 = y - size;
+        float y1 = y;
+
+        float u0 = sprite.getU0();
+        float v0 = sprite.getV0();
+        float u1 = sprite.getU1();
+        float v1 = sprite.getV1();
+
+        Matrix4f model = new Matrix4f(poseStack.last().pose());
+
+        collector.submitCustomGeometry(
+                poseStack,
+                renderType,
+                (unusedPose, vertexConsumer) -> {
+                    vertexConsumer.addVertex(model, x0, y0, 0.0F)
+                            .setColor(255, 255, 255, 255)
+                            .setUv(u0, v1)
+                            .setOverlay(OverlayTexture.NO_OVERLAY)
+                            .setLight(packedLight)
+                            .setNormal(0.0F, 0.0F, 1.0F);
+
+                    vertexConsumer.addVertex(model, x1, y0, 0.0F)
+                            .setColor(255, 255, 255, 255)
+                            .setUv(u1, v1)
+                            .setOverlay(OverlayTexture.NO_OVERLAY)
+                            .setLight(packedLight)
+                            .setNormal(0.0F, 0.0F, 1.0F);
+
+                    vertexConsumer.addVertex(model, x1, y1, 0.0F)
+                            .setColor(255, 255, 255, 255)
+                            .setUv(u1, v0)
+                            .setOverlay(OverlayTexture.NO_OVERLAY)
+                            .setLight(packedLight)
+                            .setNormal(0.0F, 0.0F, 1.0F);
+
+                    vertexConsumer.addVertex(model, x0, y1, 0.0F)
+                            .setColor(255, 255, 255, 255)
+                            .setUv(u0, v0)
+                            .setOverlay(OverlayTexture.NO_OVERLAY)
+                            .setLight(packedLight)
+                            .setNormal(0.0F, 0.0F, 1.0F);
+                }
+        );
+    }
+
+    @Unique
+    private void renderVanillaDurabilityBar(
+            ItemStack stack,
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            float x,
+            float y,
+            float size,
+            int packedLight
+    ) {
+        int maxDamage = stack.getMaxDamage();
+        if (maxDamage <= 0) {
+            return;
+        }
+
+        int remaining = maxDamage - stack.getDamageValue();
+        float ratio = Math.max(0.0F, Math.min(1.0F, remaining / (float) maxDamage));
+
+        int barColor;
+        if (ratio > 0.5F) {
+            barColor = 0xFF00FF00;
+        } else if (ratio > 0.25F) {
+            barColor = 0xFFFFFF00;
+        } else {
+            barColor = 0xFFFF0000;
+        }
+
+        float barWidth = size;
+        float barHeight = size * 0.14F;
+        float barY = y - barHeight - (size * 0.06F);
+        float barX = x - barWidth / 2.0F;
+
+        Matrix4f model = new Matrix4f(poseStack.last().pose());
+
+        RenderType renderType = PlayerIndicatorConfig.renderThroughWalls
+                ? PlayerIndicatorPipelines.flatOverlay()
+                : RenderTypes.debugFilledBox();
+
+        float backgroundX0 = barX;
+        float backgroundX1 = barX + barWidth;
+        float fillX1 = barX + barWidth * ratio;
+
+        collector.submitCustomGeometry(
+                poseStack,
+                renderType,
+                (unusedPose, vertexConsumer) -> {
+                    addFlatQuad(
+                            vertexConsumer,
+                            model,
+                            backgroundX0,
+                            barY,
+                            backgroundX1,
+                            barY + barHeight,
+                            0xC0000000,
+                            packedLight
+                    );
+                    addFlatQuad(
+                            vertexConsumer,
+                            model,
+                            backgroundX0,
+                            barY,
+                            fillX1,
+                            barY + barHeight,
+                            barColor,
+                            packedLight
+                    );
+                }
+        );
+    }
+
+    @Unique
     private void renderSpriteIconPair(
             PoseStack poseStack,
             SubmitNodeCollector collector,
@@ -590,14 +966,13 @@ public abstract class PlayerIndicatorMixin<T extends Entity, S extends EntityRen
     ) {
         Minecraft mc = Minecraft.getInstance();
         AtlasManager atlasManager = mc.getAtlasManager();
-        var guiAtlas = atlasManager.getAtlasOrThrow(Identifier.withDefaultNamespace("gui"));
 
         TextureAtlasSprite container = containerPath != null
-                ? guiAtlas.getSprite(Identifier.parse(containerPath))
+                ? atlasManager.get(new SpriteId(GUI_ATLAS_TEXTURE, Identifier.parse(containerPath)))
                 : null;
 
         TextureAtlasSprite fill = fillPath != null
-                ? guiAtlas.getSprite(Identifier.parse(fillPath))
+                ? atlasManager.get(new SpriteId(GUI_ATLAS_TEXTURE, Identifier.parse(fillPath)))
                 : null;
 
         if (container == null && fill == null) {
@@ -606,7 +981,13 @@ public abstract class PlayerIndicatorMixin<T extends Entity, S extends EntityRen
 
         final float SIZE = 8.0F;
         Matrix4f model = new Matrix4f(poseStack.last().pose());
-        RenderType renderType = RenderTypes.entityCutout(container != null ? container.atlasLocation() : fill.atlasLocation());
+        Identifier atlasTexture = container != null
+                ? container.atlasLocation()
+                : fill.atlasLocation();
+
+        RenderType renderType = PlayerIndicatorConfig.renderThroughWalls
+                ? PlayerIndicatorPipelines.cutoutSeeThrough(atlasTexture)
+                : RenderTypes.entityCutout(atlasTexture);
 
         collector.submitCustomGeometry(
                 poseStack,
@@ -684,6 +1065,53 @@ public abstract class PlayerIndicatorMixin<T extends Entity, S extends EntityRen
         vertexConsumer.addVertex(model, x, y + size, z)
                 .setColor(255, 255, 255, 255)
                 .setUv(u0, v1)
+                .setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(packedLight)
+                .setNormal(0.0F, 0.0F, 1.0F);
+    }
+
+    @Unique
+    private static void addFlatQuad(
+            VertexConsumer vertexConsumer,
+            Matrix4f model,
+            float x0,
+            float y0,
+            float x1,
+            float y1,
+            int color,
+            int packedLight
+    ) {
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        int a = (color >> 24) & 0xFF;
+
+        float z = 0.0F;
+
+        vertexConsumer.addVertex(model, x0, y0, z)
+                .setColor(r, g, b, a)
+                .setUv(0.0F, 0.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(packedLight)
+                .setNormal(0.0F, 0.0F, 1.0F);
+
+        vertexConsumer.addVertex(model, x1, y0, z)
+                .setColor(r, g, b, a)
+                .setUv(1.0F, 0.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(packedLight)
+                .setNormal(0.0F, 0.0F, 1.0F);
+
+        vertexConsumer.addVertex(model, x1, y1, z)
+                .setColor(r, g, b, a)
+                .setUv(1.0F, 1.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(packedLight)
+                .setNormal(0.0F, 0.0F, 1.0F);
+
+        vertexConsumer.addVertex(model, x0, y1, z)
+                .setColor(r, g, b, a)
+                .setUv(0.0F, 1.0F)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(packedLight)
                 .setNormal(0.0F, 0.0F, 1.0F);
