@@ -13,7 +13,6 @@ import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -48,13 +47,14 @@ import java.awt.Color;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Mixin(EntityRenderer.class)
 public abstract class PlayerIndicatorMixin<T extends Entity, S extends EntityRenderState> {
 
     @Unique
-    private static final Map<EntityRenderState, Entity> renderStateCache = new ConcurrentHashMap<>();
+    private static final Map<EntityRenderState, Integer> entityIdCache = Collections.synchronizedMap(new WeakHashMap<>());
 
     @Unique
     private static final Set<EntityRenderState> renderedThisTick =
@@ -82,9 +82,9 @@ public abstract class PlayerIndicatorMixin<T extends Entity, S extends EntityRen
             method = "extractRenderState(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/entity/state/EntityRenderState;F)V",
             at = @At("RETURN")
     )
-    private void captureEntityReference(T entity, S state, float partialTicks, CallbackInfo ci) {
+    private void captureEntityId(T entity, S state, float partialTicks, CallbackInfo ci) {
         if (entity instanceof Player) {
-            renderStateCache.put(state, entity);
+            entityIdCache.put(state, entity.getId());
         }
     }
 
@@ -109,8 +109,14 @@ public abstract class PlayerIndicatorMixin<T extends Entity, S extends EntityRen
             return;
         }
 
-        Entity cached = renderStateCache.get(state);
-        if (!(cached instanceof Player player)) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+
+        Integer entityId = entityIdCache.get(state);
+        if (entityId == null) return;
+
+        Entity entity = mc.level.getEntity(entityId);
+        if (!(entity instanceof Player player)) {
             return;
         }
 
@@ -798,7 +804,6 @@ public abstract class PlayerIndicatorMixin<T extends Entity, S extends EntityRen
         );
         poseStack.popPose();
     }
-
 
     @Unique
     private void renderItemIconThroughWalls(
