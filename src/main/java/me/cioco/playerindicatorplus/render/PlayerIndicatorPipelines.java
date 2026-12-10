@@ -1,14 +1,16 @@
 package me.cioco.playerindicatorplus.render;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.DebugPrimitiveRenderPipelineVariant;
+import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
@@ -16,11 +18,8 @@ import net.minecraft.resources.Identifier;
 @Environment(EnvType.CLIENT)
 public final class PlayerIndicatorPipelines {
 
-    private static final Identifier PIPELINE_NS =
-            Identifier.fromNamespaceAndPath("playerindicatorplus", "pipelines");
-
     private static final DepthStencilState NO_DEPTH =
-            new DepthStencilState(CompareOp.ALWAYS_PASS, false, 0.0F, 0.0F);
+            new DepthStencilState(CompareOp.ALWAYS_PASS, false);
 
     private static RenderPipeline cutoutSeeThrough;
     private static RenderPipeline flatOverlay;
@@ -37,6 +36,10 @@ public final class PlayerIndicatorPipelines {
     }
 
     private static RenderPipeline buildCutoutSeeThrough() {
+        RenderPipeline entityCutout = RenderPipelines.entity(
+                new RenderPipelines.EntityParameters(EntityRenderPipelineVariant.CUTOUT, null)
+        );
+
         RenderPipeline.Builder builder = RenderPipeline.builder();
 
         builder.withLocation(Identifier.fromNamespaceAndPath(
@@ -47,17 +50,16 @@ public final class PlayerIndicatorPipelines {
         builder.withVertexShader(Identifier.withDefaultNamespace("core/entity"));
         builder.withFragmentShader(Identifier.withDefaultNamespace("core/entity"));
 
-        for (String flag : RenderPipelines.ENTITY_CUTOUT.getShaderDefines().flags()) {
+        for (String flag : entityCutout.getShaderDefines().flags()) {
             builder.withShaderDefine(flag);
         }
+        builder.withShaderDefine("ALPHA_CUTOUT", 0.1f);
 
-        builder.withShaderDefine("ALPHA_CUTOUT", 0.1F);
-
-        for (BindGroupLayout layout : RenderPipelines.ENTITY_CUTOUT.getBindGroupLayouts()) {
+        for (BindGroupLayout layout : entityCutout.getBindGroupLayouts()) {
             builder.withBindGroupLayout(layout);
         }
 
-        var colorTargets = RenderPipelines.ENTITY_CUTOUT.getColorTargetStates();
+        var colorTargets = entityCutout.getColorTargetStates();
         for (int i = 0; i < colorTargets.size(); i++) {
             ColorTargetState state = colorTargets.get(i);
             if (state != null) {
@@ -67,10 +69,10 @@ public final class PlayerIndicatorPipelines {
             }
         }
 
-        builder.withPolygonMode(RenderPipelines.ENTITY_CUTOUT.getPolygonMode());
-        builder.withCull(RenderPipelines.ENTITY_CUTOUT.isCull());
+        builder.withPolygonMode(entityCutout.getPolygonMode());
+        builder.withCull(entityCutout.isCull());
 
-        var vertexFormats = RenderPipelines.ENTITY_CUTOUT.getVertexFormatBindings();
+        var vertexFormats = entityCutout.getVertexFormatBindings();
         for (int i = 0; i < vertexFormats.size(); i++) {
             VertexFormat format = vertexFormats.get(i);
             if (format != null) {
@@ -78,8 +80,8 @@ public final class PlayerIndicatorPipelines {
             }
         }
 
-        builder.withPrimitiveTopology(RenderPipelines.ENTITY_CUTOUT.getPrimitiveTopology());
-        builder.withPushConstantSize(RenderPipelines.ENTITY_CUTOUT.pushConstantSize());
+        builder.withPrimitiveTopology(entityCutout.getPrimitiveTopology());
+        builder.withPushConstantSize(entityCutout.pushConstantSize());
 
         builder.withDepthStencilState(NO_DEPTH);
 
@@ -87,6 +89,13 @@ public final class PlayerIndicatorPipelines {
     }
 
     private static RenderPipeline buildFlatOverlay() {
+        RenderPipeline debugFill = RenderPipelines.debugPrimitive(
+                new RenderPipelines.DebugPrimitiveParameters(
+                        DebugPrimitiveRenderPipelineVariant.QUADS,
+                        null
+                )
+        );
+
         RenderPipeline.Builder builder = RenderPipeline.builder();
 
         builder.withLocation(Identifier.fromNamespaceAndPath(
@@ -97,15 +106,15 @@ public final class PlayerIndicatorPipelines {
         builder.withVertexShader(Identifier.withDefaultNamespace("core/position_color"));
         builder.withFragmentShader(Identifier.withDefaultNamespace("core/position_color"));
 
-        for (String flag : RenderPipelines.DEBUG_FILLED_BOX.getShaderDefines().flags()) {
+        for (String flag : debugFill.getShaderDefines().flags()) {
             builder.withShaderDefine(flag);
         }
 
-        for (BindGroupLayout layout : RenderPipelines.DEBUG_FILLED_BOX.getBindGroupLayouts()) {
+        for (BindGroupLayout layout : debugFill.getBindGroupLayouts()) {
             builder.withBindGroupLayout(layout);
         }
 
-        var colorTargets = RenderPipelines.DEBUG_FILLED_BOX.getColorTargetStates();
+        var colorTargets = debugFill.getColorTargetStates();
         for (int i = 0; i < colorTargets.size(); i++) {
             ColorTargetState state = colorTargets.get(i);
             if (state != null) {
@@ -115,10 +124,10 @@ public final class PlayerIndicatorPipelines {
             }
         }
 
-        builder.withPolygonMode(RenderPipelines.DEBUG_FILLED_BOX.getPolygonMode());
+        builder.withPolygonMode(debugFill.getPolygonMode());
         builder.withCull(false);
 
-        var vertexFormats = RenderPipelines.DEBUG_FILLED_BOX.getVertexFormatBindings();
+        var vertexFormats = debugFill.getVertexFormatBindings();
         for (int i = 0; i < vertexFormats.size(); i++) {
             VertexFormat format = vertexFormats.get(i);
             if (format != null) {
@@ -126,8 +135,8 @@ public final class PlayerIndicatorPipelines {
             }
         }
 
-        builder.withPrimitiveTopology(RenderPipelines.DEBUG_FILLED_BOX.getPrimitiveTopology());
-        builder.withPushConstantSize(RenderPipelines.DEBUG_FILLED_BOX.pushConstantSize());
+        builder.withPrimitiveTopology(debugFill.getPrimitiveTopology());
+        builder.withPushConstantSize(debugFill.pushConstantSize());
 
         builder.withDepthStencilState(NO_DEPTH);
 
@@ -137,8 +146,7 @@ public final class PlayerIndicatorPipelines {
     public static RenderType cutoutSeeThrough(Identifier texture) {
         ensureRegistered();
 
-        RenderSetup setup = RenderSetup
-                .builder(cutoutSeeThrough)
+        RenderSetup setup = RenderSetup.nonOitBuilder(cutoutSeeThrough)
                 .withTexture("Sampler0", texture)
                 .useLightmap()
                 .useOverlay()
@@ -150,8 +158,7 @@ public final class PlayerIndicatorPipelines {
     public static RenderType flatOverlay() {
         ensureRegistered();
 
-        RenderSetup setup = RenderSetup
-                .builder(flatOverlay)
+        RenderSetup setup = RenderSetup.nonOitBuilder(flatOverlay)
                 .createRenderSetup();
 
         return RenderType.create("playerindicatorplus_flat_overlay", setup);
